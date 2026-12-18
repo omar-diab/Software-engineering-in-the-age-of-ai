@@ -8,8 +8,15 @@ export interface ApiResult<T> {
 
 function friendlyError(err: { message: string }): string {
   const msg = err.message ?? '';
-  if (msg.toLowerCase().includes('event full') || msg.includes('check_rsvps')) {
-    return 'Sorry, this event just filled up. Spots are limited!';
+  if (msg.toLowerCase().includes('event full')) {
+    return 'Event full: sorry, no more "yes" spots are left. You can still RSVP "no".';
+  }
+  if (msg.includes('Capacity below current RSVPs')) {
+    const taken = msg.match(/\((\d+) yes\)/)?.[1];
+    return `Capacity can't be lower than the ${taken ?? 'current number of'} people who already said yes.`;
+  }
+  if (msg.includes('Invalid RSVP')) {
+    return 'Please enter your name and a valid email address.';
   }
   if (msg.toLowerCase().includes('duplicate key')) {
     return 'You already have an RSVP for this event.';

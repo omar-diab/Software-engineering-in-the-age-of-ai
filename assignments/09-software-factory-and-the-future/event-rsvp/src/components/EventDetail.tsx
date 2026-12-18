@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Trash2, Users } from 'lucide-react';
 import type { Event, Rsvp, RsvpStatus } from '@/lib/types';
 import { formatDateTime, yesCount } from '@/lib/utils';
@@ -25,10 +25,16 @@ export default function EventDetail({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rsvpSuccess, setRsvpSuccess] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Bumped after every RSVP attempt so the count and attendee list are re-read
+  // from the database (the generated code never refetched after an RSVP).
+  const [reloadTick, setReloadTick] = useState(0);
+  const loadedId = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Show the spinner only for a different event; a refetch of the same event
+    // keeps the page (and the RSVP form's messages) on screen.
+    if (loadedId.current !== eventId) setLoading(true);
     setLoadError(null);
     (async () => {
       const { data, error } = await getEvent(eventId);
@@ -39,13 +45,26 @@ export default function EventDetail({
         setLoadError('This event does not exist (it may have been deleted).');
       } else {
         setEvent(data);
+        loadedId.current = eventId;
       }
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [eventId, refreshKey]);
+  }, [eventId, refreshKey, reloadTick]);
+
+  async function submitRsvp(
+    id: string,
+    name: string,
+    email: string,
+    status: RsvpStatus
+  ): Promise<string | null> {
+    setRsvpSuccess(null);
+    const error = await upsertRsvp(id, name, email, status);
+    setReloadTick((t) => t + 1);
+    return error;
+  }
 
   if (loading) {
     return (
@@ -194,7 +213,7 @@ export default function EventDetail({
           <div className="mt-4">
             <RsvpForm
               eventId={event.id}
-              onSubmit={upsertRsvp}
+              onSubmit={submitRsvp}
               onSuccess={(status) =>
                 setRsvpSuccess(
                   status === 'yes'
